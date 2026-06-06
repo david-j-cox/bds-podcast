@@ -116,8 +116,14 @@ def run_refcheck_loop(initial_brief: str, max_rounds: int = 10) -> RefCheckResul
 
 
 def _is_all_clear(report: str) -> bool:
-    m = STATUS_RE.search(report[:500])
-    return bool(m and m.group(1).upper() == "ALL CLEAR")
+    # Scan the WHOLE report, not just the first 500 chars: the verifier
+    # sometimes writes a preamble ("I now have enough data...") before its
+    # STATUS line, which pushed the real verdict past a fixed window and made
+    # the loop miss convergence and churn to the round cap. Use the LAST
+    # STATUS line found — earlier hits may be the agent restating the
+    # instruction ("write 'STATUS: ALL CLEAR' ... otherwise 'ISSUES FOUND'").
+    matches = STATUS_RE.findall(report)
+    return bool(matches) and matches[-1].upper() == "ALL CLEAR"
 
 
 def _verifier_prompt(brief: str) -> str:
