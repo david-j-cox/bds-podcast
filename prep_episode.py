@@ -70,6 +70,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Skip the reference verify+correct loop entirely.",
     )
+    p.add_argument(
+        "--skip-articles",
+        action="store_true",
+        help="Skip downloading source articles into the Articles/ folder.",
+    )
     return p.parse_args()
 
 
@@ -157,7 +162,16 @@ def main() -> int:
                 "See verification_report.md for remaining issues."
             )
 
-    # ---- Step 4: write outputs ------------------------------------------
+    # ---- Step 4: hyperlink citations ------------------------------------
+    # Turn plain (Author, Year) in-text citations into clickable links so the
+    # hosts can jump straight to a source while reading. The brief carries its
+    # own reference list; the outline borrows the brief's.
+    from episode_prep.hyperlink import hyperlink_markdown
+
+    final_brief = hyperlink_markdown(final_brief)
+    outline = hyperlink_markdown(outline, refs_source=final_brief)
+
+    # ---- Step 5: write outputs ------------------------------------------
     print("\n" + "=" * 70)
     print("Writing outputs:")
     outputs = {
@@ -176,6 +190,17 @@ def main() -> int:
         else:
             print(f"  ✗ {path}  (empty)")
     print("=" * 70)
+
+    # ---- Step 6: download source articles -------------------------------
+    if args.skip_articles:
+        print("(skipping article downloads per --skip-articles)")
+    elif final_brief.strip():
+        print("\nDownloading source articles into Articles/ ...")
+        from episode_prep.articles import build_articles_folder
+
+        results = build_articles_folder(final_brief, output_dir / "Articles")
+        ok = sum(1 for r in results if r.filename)
+        print(f"  ✓ {ok}/{len(results)} sources saved to {output_dir / 'Articles'}")
     return 0
 
 

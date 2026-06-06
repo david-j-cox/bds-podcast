@@ -15,6 +15,15 @@ import requests
 from crewai.tools import tool
 
 CROSSREF_WORKS = "https://api.crossref.org/works"
+DATACITE_WORKS = "https://api.datacite.org/dois"
+
+# arXiv mints its DOIs through DataCite, NOT Crossref, so a Crossref lookup of
+# an arXiv DOI always 404s. Detect the prefix up front and resolve via DataCite
+# instead — otherwise every arXiv citation reads as "DOI NOT FOUND" and churns
+# the refcheck verify+correct loop to its round cap. (Zenodo, figshare, and
+# other DataCite registrants 404 on Crossref for the same reason; the 404 path
+# below falls back to DataCite for those too.)
+ARXIV_DOI_PREFIX = "10.48550/arxiv."
 
 # Crossref asks for a User-Agent with contact info as a courtesy.
 HEADERS = {
@@ -38,18 +47,74 @@ def crossref_doi_lookup_tool(doi: str) -> str:
     Returns:
         Markdown-formatted record with canonical title, authors, year,
         venue, and the resolved URL — or an error message if the DOI
-        does not resolve.
+        does not resolve. arXiv DOIs are resolved via DataCite, not
+        Crossref (Crossref does not register them).
     """
     doi_clean = doi.strip().removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+    if doi_clean.lower().startswith(ARXIV_DOI_PREFIX):
+        return _datacite_lookup(doi_clean)
     url = f"{CROSSREF_WORKS}/{doi_clean}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=20)
         if resp.status_code == 404:
-            return f"DOI NOT FOUND: {doi_clean}"
+            # Not in Crossref — may be registered with DataCite instead.
+            return _datacite_lookup(doi_clean)
         resp.raise_for_status()
     except requests.RequestException as exc:
         return f"Crossref request failed for {doi_clean}: {exc}"
     return _format_work(resp.json().get("message", {}))
+
+
+def _datacite_lookup(doi: str) -> str:
+    """Resolve a DOI via the DataCite REST API.
+
+    Used for arXiv DOIs (and any DOI that 404s on Crossref). DataCite is the
+    registration agency for arXiv, Zenodo, figshare, and most data/preprint
+    DOIs, so this is the authoritative confirmation for those.
+    """
+    try:
+        resp = requests.get(f"{DATACITE_WORKS}/{doi}", headers=HEADERS, timeout=20)
+        if resp.status_code == 404:
+            return f"DOI NOT FOUND: {doi}"
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        return f"DataCite request failed for {doi}: {exc}"
+    return _format_datacite(resp.json().get("data", {}).get("attributes", {}))
+
+
+def _format_datacite(attrs: dict[str, Any]) -> str:
+    if not attrs:
+        return "(empty DataCite record)"
+    titles = attrs.get("titles") or []
+    title = titles[0].get("title") if titles and titles[0].get("title") else "(no title)"
+    creators = attrs.get("creators") or []
+    authors_fmt: list[str] = []
+    for c in creators[:6]:
+        family = c.get("familyName", "")
+        given = c.get("givenName", "")
+        if family:
+            authors_fmt.append(f"{family}, {given[0] + '.' if given else ''}".strip(", "))
+        elif c.get("name"):
+            authors_fmt.append(c["name"])
+    if len(creators) > 6:
+        authors_fmt.append("et al.")
+    year = attrs.get("publicationYear", "n.d.")
+    venue = attrs.get("publisher") or "(no venue)"
+    doi = attrs.get("doi", "")
+    url = attrs.get("url") or (f"https://doi.org/{doi}" if doi else "")
+    pub_type = (attrs.get("types") or {}).get("resourceTypeGeneral", "")
+    parts = [
+        f"**Title:** {title}",
+        f"**Authors:** {', '.join(authors_fmt) if authors_fmt else '(none listed)'}",
+        f"**Year:** {year}",
+        f"**Venue:** {venue}",
+        f"**Type:** {pub_type}",
+    ]
+    if doi:
+        parts.append(f"**DOI:** {doi}")
+    if url:
+        parts.append(f"**URL:** {url}")
+    return "\n".join(parts)
 
 
 @tool("Crossref Title Search")

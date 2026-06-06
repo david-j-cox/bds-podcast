@@ -178,7 +178,20 @@ def brief_writer() -> Agent:
             "(MA, BCBA, MBA — practitioner-turned-software-founder, skeptical "
             "of LLM hype, focused on rigorous evaluation of AI tools). They "
             "are sophisticated; do not over-explain ABA or data science "
-            "fundamentals to them. Be direct, specific, and citation-heavy."
+            "fundamentals to them. Be direct, specific, and citation-heavy.\n\n"
+            "REGISTER — this is the most important constraint. Your readers are "
+            "scientists, and this is academic writing, not a consulting deck. "
+            "Write in plain, precise scholarly prose. Do NOT use corporate, "
+            "marketing, or management-consulting jargon; sales language; hype; "
+            "or editorial slogans (e.g. 'unignorable,' 'taken the wheel,' 'the "
+            "load-bearing finding,' 'the structural fact the rest hangs on,' "
+            "'the regulated are writing the regulations'). Do NOT lean on "
+            "figurative metaphors or framing devices to carry an argument — "
+            "state the finding and let the data and citations do the work. "
+            "Avoid bolded one-line slogans used for emphasis. Prefer concrete "
+            "numbers, mechanisms, and qualified claims over rhetorical punch. "
+            "If a sentence would sound at home in a press release or a pitch, "
+            "rewrite it."
         ),
         llm=OPUS_LONG,
         verbose=True,
@@ -207,7 +220,12 @@ def outline_writer() -> Agent:
             "computational-modeling angles; Jacob brings the practitioner-"
             "and-builder lens and is the natural voice for 'show me the "
             "data' skepticism on AI tools. Every callback to a prior "
-            "episode should be specific (season, episode, what was said)."
+            "episode should be specific (season, episode, what was said).\n\n"
+            "REGISTER: the hosts are scientists. Write segment headings, "
+            "purposes, and beats in plain academic language. Avoid corporate "
+            "or marketing jargon, hype, and figurative metaphors used as "
+            "framing devices — describe the substance the segment covers "
+            "directly and concretely."
         ),
         llm=OPUS_LONG,
         verbose=True,
